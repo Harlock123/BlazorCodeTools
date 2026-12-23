@@ -1,0 +1,111 @@
+# Every push: build BlazorCodeTools (a .NET Framework 4.0 WinForms program, so Windows only) and zip the Release
+# output. The zip is attached to the workflow run; pushes to master also refresh the "latest" pre-release, and a
+# v* tag (e.g. v1.1.0) makes a proper release.
+name: Build
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# A newer push to the same branch cancels an older run still in progress, so the rolling "latest"
+# release can never be overwritten by an older build that finished later.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2025  # pinned; .NET Framework WinForms builds only on Windows
+    steps:
+      - uses: actions/checkout@v7
+      - uses: microsoft/setup-msbuild@v2
+      - uses: nuget/setup-nuget@v2
+      - name: Restore
+        shell: pwsh
+        run: |
+          nuget restore BlazorCodeTools.sln
+          # Visual Studio 2022 no longer ships the .NET Framework 4.0 targeting pack: take its reference
+          # assemblies from NuGet instead, without retargeting the project.
+          nuget install Microsoft.NETFramework.ReferenceAssemblies.net40 -Version 1.0.3 -OutputDirectory refs
+      - name: Build
+        shell: pwsh
+        run: |
+          $root = Resolve-Path refs/Microsoft.NETFramework.ReferenceAssemblies.net40.1.0.3/build
+          msbuild BlazorCodeTools.sln /m /p:Configuration=Release "/p:TargetFrameworkRootPath=$root\" /v:minimal
+      - name: Check --version
+        shell: pwsh
+        run: |
+          $out = & BlazorCodeTools/bin/Release/BlazorCodeTools.exe --version | Out-String
+          Write-Output $out
+          if ($LASTEXITCODE -ne 0 -or $out -notmatch '^BlazorCodeTools \d+\.\d+\.\d+') { throw "unexpected --version output" }
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Get-ChildItem BlazorCodeTools/bin/Release -Exclude *.pdb,*.xml | Copy-Item -Destination dist -Recurse
+          Compress-Archive -Path dist/* -DestinationPath BlazorCodeTools-win.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: BlazorCodeTools-win
+          path: BlazorCodeTools-win.zip
+          archive: false
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-24.04  # pinned: ubuntu-latest moves to 26 on 2026-10-19
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          pattern: BlazorCodeTools-*
+          merge-multiple: true
+          skip-decompress: true
+      - uses: actions/checkout@v7
+        with:
+          path: source
+          sparse-checkout: |
+            packaging/release-install.md
+          sparse-checkout-cone-mode: false
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Retry GitHub API calls a few times: a transient error must not leave a half-done release.
+          retry() { for i in 1 2 3 4; do "$@" && return 0; echo "attempt $i failed: $*" >&2; sleep $((i * 15)); done; return 1; }
+          ls -l artifacts
+          notes="Built automatically from ${GITHUB_SHA::7} on master. Windows only: unzip BlazorCodeTools-win.zip and run BlazorCodeTools.exe (needs .NET Framework 4, which Windows already has)."
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            retry gh release create "$GITHUB_REF_NAME" artifacts/* --title "BlazorCodeTools $GITHUB_REF_NAME" \
+              --notes-file source/packaging/release-install.md --generate-notes  # how to install, then the changelog
+          elif gh release view latest >/dev/null 2>&1; then
+            # A rolling pre-release of the newest master build, updated in place and never deleted: replace the
+            # files first (the old release stays usable if this fails), then move the tag, then the notes.
+            retry gh release upload latest artifacts/* --clobber
+            retry gh api -X PATCH "repos/$GH_REPO/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true
+            retry gh release edit latest --prerelease --target "$GITHUB_SHA" --title "Latest build (master)" --notes "$notes"
+          else
+            retry gh release create latest artifacts/* --prerelease --target "$GITHUB_SHA" \
+              --title "Latest build (master)" --notes "$notes"
+          fi
+      - name: Refresh the portfolio site
+        # Asks Harlock123.github.io to rebuild now, so the portfolio offers this build straight away instead of at
+        # its daily rebuild. Never fails the release.
+        env:
+          SITE_REFRESH_TOKEN: ${{ secrets.SITE_REFRESH_TOKEN }}
+        run: |
+          if [ -z "$SITE_REFRESH_TOKEN" ]; then
+            echo "::notice::SITE_REFRESH_TOKEN is not set; the site will pick this build up at its daily rebuild."
+            exit 0
+          fi
+          curl -sSf -X POST https://api.github.com/repos/Harlock123/Harlock123.github.io/dispatches \
+            -H "Authorization: Bearer $SITE_REFRESH_TOKEN" -H "Accept: application/vnd.github+json" \
+            -d "{\"event_type\":\"portfolio-refresh\",\"client_payload\":{\"repo\":\"$GITHUB_REPOSITORY\"}}" \
+            || echo "::warning::Could not ask the site to refresh; it will pick this build up at its daily rebuild."

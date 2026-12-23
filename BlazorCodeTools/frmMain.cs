@@ -25,6 +25,7 @@ namespace BlazorCodeTools
         public frmMain()
         {
             InitializeComponent();
+            AppIcon.Apply(this);
 
             fcSharedClass.Language = FastColoredTextBoxNS.Language.CSharp;
             fcController.Language = FastColoredTextBoxNS.Language.CSharp;

@@ -18,11 +18,13 @@ namespace BlazorCodeTools
         public frmTablesViews()
         {
             InitializeComponent();
+            AppIcon.Apply(this);
         }
 
         public frmTablesViews(string connection)
         {
             InitializeComponent();
+            AppIcon.Apply(this);
 
             Connection = connection;
 

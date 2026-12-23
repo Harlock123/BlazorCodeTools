@@ -20,6 +20,7 @@ namespace BlazorCodeTools
         public frmPresetDBs()
         {
             InitializeComponent();
+            AppIcon.Apply(this);
 
             lbPresets.Items.Clear();
 

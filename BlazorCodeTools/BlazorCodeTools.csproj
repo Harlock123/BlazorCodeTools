@@ -11,6 +11,7 @@
     <TargetFrameworkVersion>v4.0</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
     <Deterministic>true</Deterministic>
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <PlatformTarget>AnyCPU</PlatformTarget>
@@ -60,6 +61,7 @@
     </Reference>
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="AppIcon.cs" />
     <Compile Include="Field.cs" />
     <Compile Include="frmMain.cs">
       <SubType>Form</SubType>
@@ -99,6 +101,12 @@
       <AutoGen>True</AutoGen>
       <DependentUpon>Resources.resx</DependentUpon>
     </Compile>
+    <EmbeddedResource Include="Assets\AppIcon.ico" />
+    <None Include="Assets\AppIcon.svg" />
+    <None Include="Assets\AppIcon-small.svg" />
+    <None Include="Assets\AppIcon.png" />
+    <None Include="Assets\AppIcon.icns" />
+    <None Include="Assets\make-icons.sh" />
     <None Include="app.config" />
     <None Include="BlazorCodeTools.ini">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

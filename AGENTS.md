@@ -19,7 +19,13 @@ nuget restore BlazorCodeTools.sln
 msbuild BlazorCodeTools.sln /p:Configuration=Release
 ```
 
-There are no tests yet.
+There are no tests yet. `BlazorCodeTools.exe --version` (or `-v`) prints the version and exits without a window.
+
+CI (`.github/workflows/build.yml`, on `windows-2025`) builds the same way, taking the .NET Framework 4.0
+reference assemblies from NuGet (`Microsoft.NETFramework.ReferenceAssemblies.net40`, passed as
+`TargetFrameworkRootPath`) because current Visual Studio has no 4.0 targeting pack. It zips `bin\Release` as
+`BlazorCodeTools-win.zip`; pushes to `master` refresh the `latest` pre-release, and a `v*` tag makes a release
+whose notes start with `packaging/release-install.md`.
 
 ## Layout
 
@@ -55,6 +61,12 @@ There are no tests yet.
 - **Libraries.** FastColoredTextBox comes from NuGet (`packages.config`, restored into `..\packages`); the other
   libraries are the committed DLLs in `SupportDLLs/`. Do not replace them with NuGet packages without checking
   they still target .NET Framework 4.0.
+- **The version** is set once, in `Properties/AssemblyInfo.cs` (`AssemblyVersion`, `AssemblyFileVersion` and
+  `AssemblyInformationalVersion`, which `--version` prints). Tag releases `vX.Y.Z` to match.
+- **The icon** is drawn in `BlazorCodeTools/Assets/AppIcon.svg` (and `AppIcon-small.svg`, on a pixel grid for 16
+  to 24 px). `Assets/make-icons.sh` renders them into `AppIcon.ico` (the .exe's `ApplicationIcon`, and embedded as
+  a resource that `AppIcon.Apply(this)` puts on every form's title bar), `AppIcon.png` and `AppIcon.icns`; commit
+  what it writes. A new form calls `AppIcon.Apply(this)` after `InitializeComponent()`.
 - **Designer files.** Controls live in the `*.Designer.cs` files; change them through the Visual Studio designer
   where you can.
 
