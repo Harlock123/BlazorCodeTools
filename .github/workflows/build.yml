@@ -37,7 +37,7 @@ jobs:
         shell: pwsh
         run: |
           $root = Resolve-Path refs/Microsoft.NETFramework.ReferenceAssemblies.net40.1.0.3/build
-          msbuild BlazorCodeTools.sln /m /p:Configuration=Release "/p:TargetFrameworkRootPath=$root\" /v:minimal
+          msbuild BlazorCodeTools.sln /m /p:Configuration=Release /p:TreatWarningsAsErrors=true "/p:TargetFrameworkRootPath=$root\" /v:minimal
       - name: Check --version
         shell: pwsh
         run: |
